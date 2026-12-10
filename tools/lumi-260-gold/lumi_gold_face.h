@@ -124,7 +124,7 @@ public:
         DrawFrame();
         // 10 updates/s with six persistent LVGL widgets and no per-frame allocations.
         animation_=lv_timer_create(&LumiGoldFaceDisplay::Tick,70,this);
-        ESP_LOGI("LUMI_GOLD","V8: double-sized eyes, 5 nonverbal effects, tilt, idle curiosity, no voice replacement");
+        ESP_LOGI("LUMI_GOLD","V8.6: double eyes, subtle idle glances/wink, same five V8.5 sounds and codec");
     }
 
     // Detect actual XiaoZhi speaking/listening states; affect the display only.
@@ -304,7 +304,13 @@ private:
         // Time-limited information overlay; audio/status values remain up to date.
         if(status_visible_ && ms>=status_reveal_until_ms_) SetStatusBars(false);
         // Actual listening/speaking state takes precedence over stale AI emotions.
-        const int idleMood = ((ms/6800)%9==3) ? 12 : (((ms/6800)%9==7) ? 13 : 0);
+        // V8.6: brief idle micro-expressions every 7, 14, 22 and 28 s.
+        // Never delay main loop or touch the codec; purely 70ms LVGL updates.
+        const int idlePhase=static_cast<int>((ms/1000)%32);
+        const int idleMood=idlePhase==7 ? 12 :
+                           idlePhase==14 ? 13 :
+                           idlePhase==22 ? 15 :
+                           idlePhase==28 ? 16 : 0;
         // Listening and talking always take precedence over playful emotions.
         const int mode = (status_mood_ == 3 || status_mood_ == 1 || status_mood_ == 2)
             ? status_mood_
@@ -322,7 +328,8 @@ private:
         const int breath = static_cast<int>(2.f * std::sin(t / 960.f));
         const int gaze = (mode == 11 || mode == 14
             ? static_cast<int>(6.f*std::sin(t/115.f))
-            : static_cast<int>(4.f*std::sin(t/1460.f))) + tilt_x_.load(std::memory_order_relaxed);
+            : (mode == 15 ? 5 : static_cast<int>(4.f*std::sin(t/1460.f))))
+            + tilt_x_.load(std::memory_order_relaxed);
         const int nod = mode == 1 ? static_cast<int>(3.f * std::sin(t / 230.f))
                                   : mode == 4 ? static_cast<int>(2.f*std::sin(t/240.f)) : 0;
         // 2x the old 43x40 eyes in neutral mode. 212px canvas, no irises.
@@ -332,11 +339,12 @@ private:
         const int top = 23 + breath + nod + tilt_y_.load(std::memory_order_relaxed) + (mode == 2 ? 6 : 0) + (mode == 11 || mode == 14 ? static_cast<int>(5.f*std::sin(t/145.f)) : 0);
         for (int i = 0; i < 2; ++i) {
             const int x = (i == 0 ? 6 : 120) + gaze + (mode == 2 ? (i == 0 ? 7 : 8) : 0);
-            const int h = mode == 8 && i == 0 ? 4 : (eye_h < 3 ? 3 : eye_h);
+            const int h = (mode == 8 || mode == 16) && i == 0 ? 4 : (eye_h < 3 ? 3 : eye_h);
             lv_obj_set_size(eye_[i], base_w, h);
             lv_obj_align(eye_[i], LV_ALIGN_TOP_LEFT, x, top + (base_h - h) / 2);
             const bool eyebrows = mode == 2 || mode == 4 || mode == 10 || mode == 5 ||
-                                  mode == 6 || mode == 9 || mode == 8 || mode == 11 || mode == 12 || mode == 13 || mode == 14;
+                                  mode == 6 || mode == 9 || mode == 8 || mode == 11 ||
+                                  mode == 12 || mode == 13 || mode == 14 || mode == 15 || mode == 16;
             if (eyebrows) {
                 lv_obj_remove_flag(brow_[i], LV_OBJ_FLAG_HIDDEN);
                 const int by = top - (mode == 5 ? 19 : mode == 6 ? 8 : 13) +
@@ -378,6 +386,10 @@ private:
                 mw=18; mh=23; my=121; break;
             case 13: // shy, happy
                 mw=56; mh=13+static_cast<int>(2*std::sin(t/260.f)); break;
+            case 15: // a quick inquisitive sideways glance
+                mw=28; mh=6; my=124; break;
+            case 16: // playful micro-wink, left eye
+                mw=57; mh=12; my=117; break;
             case 5: // surprised
                 mw = 20; mh = 22; break;
             case 6: // sad/confused

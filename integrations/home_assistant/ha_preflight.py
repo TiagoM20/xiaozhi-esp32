@@ -22,6 +22,11 @@ def require_url(text: str) -> str:
         raise ValueError("HA_URL cannot contain credentials, query, or fragment")
     return text.rstrip("/")
 
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    """Never forward any bearer token to a redirect target."""
+    def redirect_request(self,request,fp,code,msg,headers,newurl):
+        raise urllib.error.HTTPError(request.full_url,code,"HTTP redirect blocked for HA token",headers,fp)
+
 def check(url: str,token: str) -> dict:
     if not token.strip():
         raise ValueError("HA_TOKEN not configured")
@@ -29,9 +34,10 @@ def check(url: str,token: str) -> dict:
     headers={"Authorization":"Bearer "+token.strip(),"Accept":"application/json","User-Agent":"LUMI-HA-MCP-Preflight/1.0"}
     result={"ha_url":urllib.parse.urlsplit(url).netloc,"reachable":False,
             "authenticated":False,"state_count":None,"recommendation":None}
+    opener=urllib.request.build_opener(NoRedirect)
     for path in ("/api/","/api/states"):
         req=urllib.request.Request(url+path,headers=headers,method="GET")
-        with urllib.request.urlopen(req,timeout=8) as response:
+        with opener.open(req,timeout=8) as response:
             data=json.load(response)
             if path=="/api/":
                 if not isinstance(data,dict): raise ValueError("Unexpected /api/ response")

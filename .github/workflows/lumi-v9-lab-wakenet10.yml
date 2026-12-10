@@ -1,0 +1,148 @@
+name: LUMI V9 LAB - WakeNet10 PT e AFE diagnostics - NAO INSTALAR
+on:
+  workflow_dispatch: {}
+  push:
+    branches: [main]
+    paths: ['.github/workflows/lumi-v9-lab-wakenet10.yml']
+permissions:
+  contents: read
+jobs:
+  sfx:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/lumi-v9-wakenet10-diagnostics-20261210
+          path: lumi
+      - name: Build original non-verbal Ogg Opus clips with FFmpeg
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg
+          fi
+          command -v ffmpeg
+          mkdir -p sound-build
+          python3 lumi/tools/lumi-260-gold/make_v8_sounds.py sound-build/lumi_fx_sound.h
+          grep -q kTapPingOgg sound-build/lumi_fx_sound.h
+          grep -q kShakeTumbleOgg sound-build/lumi_fx_sound.h
+      - uses: actions/upload-artifact@v4
+        with:
+          name: lumi-v8-sfx-header
+          path: sound-build/lumi_fx_sound.h
+          retention-days: 1
+  build:
+    needs: sfx
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    container:
+      image: espressif/idf:v6.1
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: experiment/lumi-v9-wakenet10-diagnostics-20261210
+          path: lumi
+      - uses: actions/checkout@v4
+        with:
+          repository: 78/xiaozhi-esp32
+          ref: 67ca62d4bb7d91e514d7ccd5e6977745002f41f4
+          path: upstream
+          submodules: recursive
+      - name: Retrieve original nonverbal SFX header
+        uses: actions/download-artifact@v4
+        with:
+          name: lumi-v8-sfx-header
+          path: upstream/main/boards/waveshare/esp32-s3-touch-lcd-1.54
+      - name: Apply isolated face PWR shake and RAW audio patch
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git -C upstream rev-parse HEAD)" = "67ca62d4bb7d91e514d7ccd5e6977745002f41f4"
+          python3 lumi/tools/lumi-260-gold/patch_board.py upstream lumi/tools/lumi-260-gold/lumi_gold_face.h
+          python3 lumi/tools/lumi-260-gold/patch_power_button.py upstream
+          python3 lumi/tools/lumi-260-gold/patch_imu.py upstream lumi/tools/lumi-260-gold/lumi_shake_sensor.h
+          python3 lumi/tools/lumi-260-gold/patch_v9_wakenet_diagnostics.py upstream
+          test -s upstream/main/boards/waveshare/esp32-s3-touch-lcd-1.54/lumi_fx_sound.h
+          python3 - <<'PY'
+          from pathlib import Path
+          import subprocess
+          changed = subprocess.check_output(['git','-C','upstream','diff','--name-only'],text=True).splitlines()
+          expected = sorted(['main/boards/waveshare/esp32-s3-touch-lcd-1.54/esp32-s3-touch-lcd-1.54.cc',
+                             'main/boards/waveshare/esp32-s3-touch-lcd-1.54/config.json',
+                             'main/audio/engines/afe_audio_engine.cc',
+                             'main/idf_component.yml',
+                             'scripts/build.py'])
+          assert changed == expected, (changed, expected)
+          root=Path('upstream/main/boards/waveshare/esp32-s3-touch-lcd-1.54')
+          assert (root/'lumi_gold_face.h').is_file() and (root/'lumi_shake_sensor.h').is_file() and (root/'lumi_fx_sound.h').is_file()
+          face=(root/'lumi_gold_face.h').read_text()
+          assert 'QueueFx(bool touch,int variant)' in face
+          assert 'status_reveal_until_ms_=now+6000;' in face
+          assert 'lv_obj_add_event_cb(status_hitbox_, StatusTap, LV_EVENT_CLICKED, this)' in face
+          assert 'static void StatusTap(lv_event_t* e)' in face
+          assert 'void SetStatusBars(bool visible)' in face
+          assert 'base_w = mode == 5 ? 74' in (root/'lumi_gold_face.h').read_text()
+          board=(root/'esp32-s3-touch-lcd-1.54.cc').read_text()
+          assert board.count('pwr_button_.OnPressDown([this]() {') == 1
+          assert board.count('LumiGoldFaceDisplay') >= 1
+          src=Path('upstream/main/audio/engines/afe_audio_engine.cc').read_text()
+          assert src.count('LUMI_V9_DIAG stage=before_afe_create') == 1
+          assert src.count('LUMI_V9_DIAG stage=after_afe_create') == 1
+          assert 'espressif/esp-sr: ==2.6.2' in Path('upstream/main/idf_component.yml').read_text()
+          PY
+      - name: Compile isolated V9 with WakeNet10 and ESP-SR 2.6.2 (NO FLASH)
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          source "$IDF_PATH/export.sh"
+          python3 scripts/build.py waveshare/esp32-s3-touch-lcd-1.54 --name esp32-s3-touch-lcd-1.54 --language pt-PT --wake-word wn10_pt_olaesp
+          python3 - <<'PY'
+          from pathlib import Path
+          cfg=Path('sdkconfig').read_text()
+          assert 'CONFIG_LANGUAGE_PT_PT=y' in cfg
+          assert 'CONFIG_USE_AFE_WAKE_WORD=y' in cfg
+          assert 'CONFIG_SR_WN_WN10_PT_OLAESP=y' in cfg
+          assert 'CONFIG_USE_DEVICE_AEC=y' not in cfg
+          assert 'CONFIG_USE_AUDIO_PROCESSOR=y' not in cfg
+          assert Path('build/xiaozhi.bin').stat().st_size > 1000000
+          print('V9 LAB: WakeNet10 PT, AFE required only for wake detection, no AEC, NO FLASH')
+          PY
+      - name: Create NO-INSTALL laboratory manifest with build and asset checks
+        working-directory: upstream
+        shell: bash
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          from pathlib import Path
+          import json,hashlib
+          app=Path('build/xiaozhi.bin').read_bytes()
+          assert app[:1] == b'\\xe9'
+          assert 1000000 < len(app) < 0x3f0000
+          candidates=[Path('build/assets.bin'),Path('build/merged-binary.bin')]
+          manifest={
+            'state':'LAB_ONLY_DO_NOT_FLASH','target':'Waveshare ESP32-S3-Touch-LCD-1.54',
+            'model':'wn10_pt_olaesp','wake_word':'Olá ESP','esp_sr':'2.6.2',
+            'upstream_sha':'67ca62d4bb7d91e514d7ccd5e6977745002f41f4',
+            'stable_reference':'stable/lumi-v8.5-working-20261210',
+            'runtime_tested':False,'full_flash_backup_verified_here':False,
+            'assets_must_be_matched_before_hardware_test':True,'safe_to_flash':False,
+            'app_sha256':hashlib.sha256(app).hexdigest(),
+            'app_size':len(app),
+            'asset_candidates':[{'name':str(p),'sha256':hashlib.sha256(p.read_bytes()).hexdigest(),
+                                 'bytes':p.stat().st_size} for p in candidates if p.exists()]
+          }
+          Path('LUMI-V9-LAB-NAO-INSTALAR.json').write_text(json.dumps(manifest,indent=2)+'\\n')
+          print('LUMI_V9_LAB_MANIFEST',json.dumps(manifest))
+          assert len(manifest['asset_candidates'])>0, 'No asset evidence available; reject lab package'
+          PY
+      - name: Upload diagnostic build artifacts (NOT a release, NOT an installer)
+        uses: actions/upload-artifact@v4
+        with:
+          name: LUMI-V9-LAB-NAO-INSTALAR
+          path: |
+            upstream/LUMI-V9-LAB-NAO-INSTALAR.json
+            upstream/build/xiaozhi.bin
+          retention-days: 7

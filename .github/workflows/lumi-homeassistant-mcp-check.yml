@@ -1,0 +1,28 @@
+name: LUMI HUB - Home Assistant MCP Read Only Preflight
+on:
+  push:
+    branches:
+      - feature/lumi-hub-home-assistant-mcp-20261210
+    paths:
+      - integrations/home_assistant/**
+      - .github/workflows/lumi-homeassistant-mcp-check.yml
+  workflow_dispatch: {}
+permissions:
+  contents: read
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run HA preflight unit tests (no credentials or real network required)
+        run: python3 -m unittest discover -s integrations/home_assistant/tests -v
+      - name: Fail if implementation includes state-changing API requests
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          code=Path('integrations/home_assistant/ha_preflight.py').read_text()
+          for value in ('method="POST"','method="PATCH"','method="PUT"','method="DELETE"','/api/services/'):
+              assert value not in code, value
+          assert 'class NoRedirect' in code
+          print("PASS read-only preflight and redirect blocking")
+          PY

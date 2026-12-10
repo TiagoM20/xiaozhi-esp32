@@ -66,7 +66,13 @@ PowerShell:
 
 ```powershell
 $env:HA_URL = "http://homeassistant.local:8123"
-$env:HA_TOKEN = Read-Host "Token HA (podes usar variavel de ambiente) "
+$secure = Read-Host "Token Home Assistant" -AsSecureString
+$ptr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secure)
+try {
+    $env:HA_TOKEN = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($ptr)
+} finally {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($ptr)
+}
 python .\integrations\home_assistant\ha_preflight.py
 Remove-Item Env:\HA_TOKEN
 ```

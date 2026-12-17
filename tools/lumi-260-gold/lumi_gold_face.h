@@ -1,9 +1,9 @@
 #pragma once
 
-// LUMI GOLD — XiaoZhi 2.6.0 baseline face-only experiment.
+// LUMI V9 ROSA — XiaoZhi 2.6.0 isolated face and status-only experiment.
 // Only replaces the display renderer of Waveshare ESP32-S3-Touch-LCD-1.54.
 // No custom wake word, audio engine, heap patches, MCP, SD, NVS, assets or Wi-Fi.
-// Retains the no-iris two-eye design from LUMI V8, fixed GOLD (#D8B35A).
+// Retains the no-iris two-eye design, pink (#E78FB2), permanent ESCUTAR / FALAR badges.
 #include "display/lcd_display.h"
 #include "assets/lang_config.h"
 #include "application.h"
@@ -29,6 +29,8 @@ public:
         if (guard) {
             if (animation_ != nullptr) { lv_timer_delete(animation_); animation_ = nullptr; }
             if (touch_overlay_ != nullptr) { lv_obj_del(touch_overlay_); touch_overlay_ = nullptr; }
+            if (listen_badge_ != nullptr) { lv_obj_del(listen_badge_); listen_badge_ = nullptr; }
+            if (speak_badge_ != nullptr) { lv_obj_del(speak_badge_); speak_badge_ = nullptr; }
         }
     }
 
@@ -88,6 +90,19 @@ public:
         lv_obj_add_event_cb(touch_overlay_, TouchEvent, LV_EVENT_GESTURE, this);
         lv_obj_add_event_cb(touch_overlay_, TouchEvent, LV_EVENT_LONG_PRESSED, this);
 
+        // V9: status words are permanent. Highlight follows actual XiaoZhi state.
+        // Positioned on the bottom 26 px, outside the facial animation.
+        listen_badge_ = lv_label_create(lv_layer_top());
+        lv_label_set_text(listen_badge_, "ESCUTAR");
+        lv_obj_set_style_text_font(listen_badge_, LV_FONT_DEFAULT, 0);
+        lv_obj_align(listen_badge_, LV_ALIGN_BOTTOM_LEFT, 26, -6);
+        speak_badge_ = lv_label_create(lv_layer_top());
+        lv_label_set_text(speak_badge_, "FALAR");
+        lv_obj_set_style_text_font(speak_badge_, LV_FONT_DEFAULT, 0);
+        lv_obj_align(speak_badge_, LV_ALIGN_BOTTOM_RIGHT, -37, -6);
+        lv_obj_set_style_text_color(listen_badge_, lv_color_hex(0x777777), 0);
+        lv_obj_set_style_text_color(speak_badge_, lv_color_hex(0x777777), 0);
+
         for(int i=0;i<2;++i) {
             blush_[i]=lv_obj_create(face_);
             lv_obj_set_size(blush_[i], 24, 9);
@@ -102,7 +117,7 @@ public:
         DrawFrame();
         // 10 updates/s with six persistent LVGL widgets and no per-frame allocations.
         animation_=lv_timer_create(&LumiGoldFaceDisplay::Tick,100,this);
-        ESP_LOGI("LUMI_GOLD","Gold face initialized (6 LVGL widgets, 100ms timer, pt-PT states)");
+        ESP_LOGI("LUMI_V9","Pink face and always-visible listen/talk states ready");
     }
 
     // Detect actual XiaoZhi speaking/listening states; affect the display only.
@@ -118,6 +133,8 @@ public:
         DisplayLockGuard guard(this);
         if (guard) {
             status_mood_ = next;
+            if (listen_badge_) lv_obj_set_style_text_color(listen_badge_, lv_color_hex(next == 1 ? kGold : 0x777777), 0);
+            if (speak_badge_) lv_obj_set_style_text_color(speak_badge_, lv_color_hex(next == 3 ? kGold : 0x777777), 0);
             DrawFrame();
         }
     }
@@ -149,13 +166,15 @@ public:
     }
 
 private:
-    static constexpr uint32_t kGold=0xD8B35A;
+    static constexpr uint32_t kGold=0xE78FB2;  // V9 warm pink
     lv_obj_t* face_=nullptr;
     lv_obj_t* eye_[2]={nullptr,nullptr};
     lv_obj_t* brow_[2]={nullptr,nullptr};
     lv_obj_t* mouth_=nullptr;
     lv_obj_t* blush_[2]={nullptr,nullptr};
     lv_obj_t* touch_overlay_=nullptr;
+    lv_obj_t* listen_badge_=nullptr;
+    lv_obj_t* speak_badge_=nullptr;
     lv_timer_t* animation_=nullptr;
     int64_t touch_love_until_ms_=0;
     int64_t dizzy_until_ms_=0;

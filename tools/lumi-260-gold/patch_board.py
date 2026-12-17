@@ -22,7 +22,8 @@ def apply(repo: Path, asset: Path):
     text=asset.read_text(encoding="utf-8")
     assert "class LumiGoldFaceDisplay" in text
     assert "bool SetEmotion(const char* emotion) override" in text
-    assert "static constexpr uint32_t kGold=0xD8B35A" in text
+    assert "static constexpr uint32_t kGold=0xE78FB2" in text
+    assert "ESCUTAR" in text and "FALAR" in text
     assert "#include <esp_timer.h>" in text
     assert 'Settings' not in text and 'McpServer' not in text
     header.write_text(text,encoding="utf-8")

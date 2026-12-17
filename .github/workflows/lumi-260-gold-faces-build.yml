@@ -1,4 +1,4 @@
-name: LUMI 2.6.0 GOLD — original plus golden faces (build only)
+name: LUMI V9 ROSA — XiaoZhi 2.6.0 + estados permanentes (build only)
 on:
   workflow_dispatch:
   pull_request:
@@ -6,7 +6,7 @@ on:
       - 'tools/lumi-260-gold/**'
       - '.github/workflows/lumi-260-gold-faces-build.yml'
   push:
-    branches: [experiment/lumi-260-gold-faces-baseline-20261117]
+    branches: [experiment/lumi-v9-rosa-estados-20261217]
     paths:
       - 'tools/lumi-260-gold/**'
       - '.github/workflows/lumi-260-gold-faces-build.yml'
@@ -32,7 +32,7 @@ jobs:
           ref: 67ca62d4bb7d91e514d7ccd5e6977745002f41f4
           path: upstream
           submodules: recursive
-      - name: Validate upstream and apply gold face only
+      - name: Validate upstream and apply pink face only
         shell: bash
         run: |
           set -euo pipefail
@@ -58,7 +58,7 @@ jobs:
           assert "CONFIG_USE_DEVICE_AEC=y" in Path("main/boards/waveshare/esp32-s3-touch-lcd-1.54/config.json").read_text()
           print("PASS: upstream 2.6.0, exactly 2 board source lines and 1 gold header")
           PY
-      - name: Build official XiaoZhi 2.6.0 Waveshare pt-PT + gold face
+      - name: Build official XiaoZhi 2.6.0 Waveshare pt-PT + pink face
         shell: bash
         working-directory: upstream
         run: |
@@ -87,12 +87,13 @@ jobs:
           board=Path("main/boards/waveshare/esp32-s3-touch-lcd-1.54/esp32-s3-touch-lcd-1.54.cc").read_text()
           face=Path("main/boards/waveshare/esp32-s3-touch-lcd-1.54/lumi_gold_face.h").read_text()
           assert "new LumiGoldFaceDisplay" in board
-          assert "0xD8B35A" in face and "bool SetEmotion(const char* emotion) override" in face
+          assert "0xE78FB2" in face and "bool SetEmotion(const char* emotion) override" in face
+          assert "ESCUTAR" in face and "FALAR" in face
           assert "McpServer" not in face and "Settings" not in face
           assets=Path("build/generated_assets.bin")
           files={
-            "LUMI-2.6.0-OURO-app-CANDIDATO.bin": firmware,
-            "LUMI-2.6.0-OURO-debug.elf": elf,
+            "LUMI-V9-ROSA-app-CANDIDATO.bin": firmware,
+            "LUMI-V9-ROSA-debug.elf": elf,
             "sdkconfig":config.encode(),
           }
           if assets.is_file():
@@ -103,7 +104,7 @@ jobs:
             "version":"2.6.0",
             "board":"waveshare/esp32-s3-touch-lcd-1.54",
             "language":"pt-PT",
-            "changes":["original stock 2.6.0", "only gold LVGL face renderer #D8B35A"],
+            "changes":["original stock 2.6.0", "only pink LVGL face renderer #D8B35A"],
             "not_changed":["wake word","AFE","voice","MCP","power","NVS","partitions","assets","OTA","Wi-Fi"],
             "runtime_tested":False,
             "installer_included":False,
@@ -121,16 +122,16 @@ jobs:
             "Para testar de forma controlada, verificar backup integral de 16MiB,"
             " mapa real OTA, UART desde boot, rollback e particao de recursos.\n"
           )
-          with ZipFile("LUMI-260-OURO-CANDIDATO-NAO-INSTALAR.zip","w",ZIP_DEFLATED,compresslevel=6) as z:
+          with ZipFile("LUMI-V9-ROSA-CANDIDATO-NAO-INSTALAR.zip","w",ZIP_DEFLATED,compresslevel=6) as z:
             z.writestr("manifest.json",json.dumps(manifest,indent=2,ensure_ascii=False))
             z.writestr("LEIA-ANTES-DE-INSTALAR.txt",notice)
             for name,blob in files.items():z.writestr(name,blob)
-          print("FIRMWARE SHA256",manifest["images"]["LUMI-2.6.0-OURO-app-CANDIDATO.bin"]["sha256"])
-          print("PACKAGED",len(firmware),"bytes, gold fixed color, assets reference only")
+          print("FIRMWARE SHA256",manifest["images"]["LUMI-V9-ROSA-app-CANDIDATO.bin"]["sha256"])
+          print("PACKAGED",len(firmware),"bytes, pink fixed color, assets reference only")
           PY
       - name: Keep candidate available for controlled test
         uses: actions/upload-artifact@v4
         with:
-          name: LUMI-260-OURO-CANDIDATO-NAO-INSTALAR
-          path: upstream/LUMI-260-OURO-CANDIDATO-NAO-INSTALAR.zip
+          name: LUMI-V9-ROSA-CANDIDATO-NAO-INSTALAR
+          path: upstream/LUMI-V9-ROSA-CANDIDATO-NAO-INSTALAR.zip
           retention-days: 30
